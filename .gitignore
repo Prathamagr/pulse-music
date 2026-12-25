@@ -1,0 +1,9 @@
+/target/
+/build/
+*.apk
+*.jks
+*.keystore
+pulse_desktop_state.json
+xiaomi_export/
+.DS_Store
+Thumbs.db
