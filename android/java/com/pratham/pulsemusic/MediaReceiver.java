@@ -10,6 +10,15 @@ public class MediaReceiver extends BroadcastReceiver {
         if (intent == null || intent.getAction() == null) return;
         Intent svc = new Intent(context, PlaybackService.class);
         svc.setAction(intent.getAction());
-        context.startService(svc);
+        try {
+            context.startService(svc);
+        } catch (Throwable t) {
+            // Safe fallback on Android 8+ if service was stopped while paused in background
+            try {
+                if (android.os.Build.VERSION.SDK_INT >= 26) {
+                    context.startForegroundService(svc);
+                }
+            } catch (Throwable ignored) {}
+        }
     }
 }

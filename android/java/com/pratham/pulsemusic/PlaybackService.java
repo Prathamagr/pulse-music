@@ -45,7 +45,10 @@ public class PlaybackService extends Service {
     private static final String CHANNEL_ID = "pulse_playback_channel";
     private static final int NOTIF_ID = 4201;
 
+    private static volatile boolean activePlayer = false;
+
     private MediaPlayer player;
+    private boolean isPrepared = false;
     private Equalizer equalizer;
     private BassBoost bassBoost;
     private MediaSession mediaSession;
@@ -73,10 +76,14 @@ public class PlaybackService extends Service {
         }
     };
 
+    public static boolean hasActivePlayer() {
+        return activePlayer;
+    }
+
     private final Runnable progressTicker = new Runnable() {
         @Override
         public void run() {
-            if (player != null) {
+            if (player != null && isPrepared) {
                 try {
                     boolean playing = player.isPlaying();
                     long pos = player.getCurrentPosition();
@@ -216,6 +223,7 @@ public class PlaybackService extends Service {
         try {
             requestAudioFocus();
             releaseFx();
+            isPrepared = false;
             if (player != null) {
                 try {
                     player.stop();
@@ -225,6 +233,7 @@ public class PlaybackService extends Service {
                 player = new MediaPlayer();
                 player.setWakeMode(getApplicationContext(), PowerManager.PARTIAL_WAKE_LOCK);
             }
+            activePlayer = true;
 
             player.setAudioAttributes(new AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -236,17 +245,26 @@ public class PlaybackService extends Service {
             } else if (path != null && !path.isEmpty()) {
                 player.setDataSource(path);
             } else {
+                activePlayer = false;
                 return;
             }
+
+            player.setOnErrorListener((mp, what, extra) -> {
+                isPrepared = false;
+                activePlayer = false;
+                PulseActivity.dispatchPlaybackState(false, 0, curDurationMs, false);
+                return true;
+            });
 
             player.setOnCompletionListener(mp ->
                     PulseActivity.dispatchPlaybackState(false, mp.getDuration(), mp.getDuration(), true));
 
             player.setOnPreparedListener(mp -> {
+                isPrepared = true;
                 curDurationMs = mp.getDuration();
                 attachAudioFx(mp.getAudioSessionId());
-                applySpeed();
                 mp.start();
+                applySpeed();
                 updateMetadata();
                 updateMediaSession(true, 0);
                 if (backgroundPlay) {
@@ -256,6 +274,8 @@ public class PlaybackService extends Service {
             });
             player.prepareAsync();
         } catch (Throwable t) {
+            isPrepared = false;
+            activePlayer = false;
             t.printStackTrace();
         }
     }
@@ -451,6 +471,8 @@ public class PlaybackService extends Service {
     }
 
     private void stopPlaybackAndService() {
+        isPrepared = false;
+        activePlayer = false;
         releaseFx();
         if (player != null) {
             try {
@@ -470,6 +492,8 @@ public class PlaybackService extends Service {
 
     @Override
     public void onDestroy() {
+        isPrepared = false;
+        activePlayer = false;
         handler.removeCallbacks(progressTicker);
         try { unregisterReceiver(noisyReceiver); } catch (Throwable ignored) {}
         releaseFx();

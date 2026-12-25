@@ -82,7 +82,7 @@ public class PulseActivity extends NativeActivity {
         try {
             nativeOnLifecycle(true);
         } catch (Throwable ignored) {}
-        if (!backgroundPlayEnabled) {
+        if (!backgroundPlayEnabled && PlaybackService.hasActivePlayer()) {
             pausePlayback();
         }
     }
@@ -313,9 +313,11 @@ public class PulseActivity extends NativeActivity {
     }
 
     public void pausePlayback() {
-        Intent i = new Intent(this, PlaybackService.class);
-        i.setAction(PlaybackService.ACTION_PAUSE);
-        startService(i);
+        if (PlaybackService.hasActivePlayer()) {
+            Intent i = new Intent(this, PlaybackService.class);
+            i.setAction(PlaybackService.ACTION_PAUSE);
+            startService(i);
+        }
     }
 
     public void resumePlayback() {
